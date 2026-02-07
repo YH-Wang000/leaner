@@ -1,0 +1,468 @@
+openapi: 3.0.0
+info:
+  title: Chatbox API
+  description: Chatbox应用后端API接口
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: 本地开发服务器
+paths:
+  /api/v1/conversations:
+    get:
+      tags:
+        - conversations
+      summary: 获取对话列表
+      description: 获取用户的所有对话列表，每个对话包含最近的消息
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+            example: 1
+          description: 页码，最小为1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 100
+            example: 10
+          description: 每页数量，最小为1，最大为100
+      responses:
+        '200':
+          description: 成功获取对话列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    description: 总对话数
+                    example: 20
+                  page:
+                    type: integer
+                    description: 当前页码
+                    example: 1
+                  limit:
+                    type: integer
+                    description: 每页数量
+                    example: 10
+                  conversations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Conversation'
+              example:
+                {
+                  "total": 20,
+                  "page": 1,
+                  "limit": 10,
+                  "conversations": [
+                    {
+                      "id": "conv_001",
+                      "title": "关于人工智能的讨论",
+                      "createdAt": "2026-02-05T10:00:00Z"
+                    },
+                    {
+                      "id": "conv_002",
+                      "title": "天气查询",
+                      "createdAt": "2026-02-05T09:30:00Z"
+                    }
+                  ]
+                }
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+        - conversations
+      summary: 创建新对话
+      description: 创建一个新的对话
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateConversationRequest'
+      responses:
+        '201':
+          description: 对话创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+              example:
+                {
+                  "id": "conv_003",
+                  "title": "新对话",
+                  "createdAt": "2026-02-05T11:00:00Z"
+                }
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/conversations/{conversationId}:
+    delete:
+      tags:
+        - conversations
+      summary: 删除对话
+      description: 删除指定的对话及其所有消息
+      parameters:
+        - in: path
+          name: conversationId
+          required: true
+          schema:
+            type: string
+            example: "conv_001"
+          description: 对话ID
+      responses:
+        '204':
+          description: 对话删除成功，无返回内容
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 对话不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/conversations/{conversationId}/messages:
+    get:
+      tags:
+        - messages
+      summary: 获取对话内历史消息列表
+      description: 根据对话ID获取该对话的历史消息，默认返回最新的消息
+      parameters:
+        - in: path
+          name: conversationId
+          required: true
+          schema:
+            type: string
+            example: "conv_001"
+          description: 对话ID
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 200
+            example: 50
+          description: 返回消息数量，默认50条，最小1条，最大200条
+        - in: query
+          name: before
+          schema:
+            type: string
+            format: date-time
+            example: "2026-02-05T12:00:00Z"
+          description: 获取此时间戳之前的消息，用于分页加载更早的消息（ISO 8601格式）
+        - in: query
+          name: after
+          schema:
+            type: string
+            format: date-time
+            example: "2026-02-04T12:00:00Z"
+          description: 获取此时间戳之后的消息，用于加载新消息（ISO 8601格式）
+      responses:
+        '200':
+          description: 成功获取消息列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Message'
+                    description: 消息列表，默认按时间戳降序排列（最新的消息在前）
+                  hasMore:
+                    type: boolean
+                    description: 是否还有更多消息可以加载
+              example:
+                {
+                  "messages": [
+                    {
+                      "id": "msg_002",
+                      "conversationId": "conv_001",
+                      "role": "assistant",
+                      "content": "人工智能是研究、开发用于模拟、延伸和扩展人的智能的理论、方法、技术及应用系统的一门新的技术科学。",
+                      "createdAt": "2026-02-05T10:05:00Z"
+                    },
+                    {
+                      "id": "msg_001",
+                      "conversationId": "conv_001",
+                      "role": "user",
+                      "content": "你好，能帮我解释一下什么是人工智能吗？",
+                      "createdAt": "2026-02-05T10:00:00Z"
+                    }
+                  ],
+                  "hasMore": false
+                }
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 对话不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      tags:
+        - messages
+      summary: 在对话内发送消息
+      description: 向指定对话发送消息，并通过流式响应获取AI的回复
+      parameters:
+        - in: path
+          name: conversationId
+          required: true
+          schema:
+            type: string
+          description: 对话ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageRequest'
+      responses:
+        '200':
+          description: 成功发送消息并开始流式响应
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/StreamResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 对话不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    Conversation:
+      type: object
+      properties:
+        id:
+          type: string
+          description: 对话ID
+          example: "conv_001"
+        title:
+          type: string
+          description: 对话标题
+          example: "关于人工智能的讨论"
+        createdAt:
+          type: string
+          format: date-time
+          description: 创建时间
+          example: "2026-02-05T10:00:00Z"
+      example:
+        {
+          "id": "conv_001",
+          "title": "关于人工智能的讨论",
+          "createdAt": "2026-02-05T10:00:00Z"
+        }
+
+    Message:
+      type: object
+      properties:
+        id:
+          type: string
+          description: 消息ID
+          example: "msg_001"
+        conversationId:
+          type: string
+          description: 对话ID
+          example: "conv_001"
+        role:
+          type: string
+          enum: [user, assistant]
+          description: 发送者角色（user表示人类，assistant表示AI）
+          example: "assistant"
+        content:
+          type: string
+          description: 消息内容
+          example: "人工智能是研究、开发用于模拟、延伸和扩展人的智能的理论、方法、技术及应用系统的一门新的技术科学。"
+        createdAt:
+          type: string
+          format: date-time
+          description: 发送时间
+          example: "2026-02-05T10:05:00Z"
+      example:
+        {
+          "id": "msg_001",
+          "conversationId": "conv_001",
+          "role": "assistant",
+          "content": "人工智能是研究、开发用于模拟、延伸和扩展人的智能的理论、方法、技术及应用系统的一门新的技术科学。",
+          "createdAt": "2026-02-05T10:05:00Z"
+        }
+
+    MessageRequest:
+      type: object
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: 消息内容，长度1-4000个字符
+          example: "你好，能帮我解释一下什么是人工智能吗？"
+      required:
+        - content
+      example:
+        {
+          "content": "你好，能帮我解释一下什么是人工智能吗？"
+        }
+
+    CreateConversationRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 对话标题，长度1-100个字符
+          example: "新对话"
+      required:
+        - title
+      example:
+        {
+          "title": "新对话"
+        }
+
+    StreamResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          description: 消息ID
+          example: "msg_001"
+        object:
+          type: string
+          enum: [chat.completion, chat.completion.chunk]
+          description: 对象类型（chat.completion:完整响应, chat.completion.chunk:流式响应块）
+          example: "chat.completion.chunk"
+        created:
+          type: integer
+          format: int64
+          description: 创建时间戳
+          example: 1707120000
+        model:
+          type: string
+          description: 使用的模型
+          example: "gpt-3.5-turbo"
+        choices:
+          type: array
+          items:
+            type: object
+            properties:
+              index:
+                type: integer
+                description: 选项索引
+                example: 0
+              delta:
+                type: object
+                properties:
+                  role:
+                    type: string
+                    enum: [user, assistant]
+                    description: 角色（user表示人类，assistant表示AI）
+                    example: "assistant"
+                  content:
+                    type: string
+                    description: 内容片段
+                    example: "人工智能是"
+              finish_reason:
+                type: string
+                enum: [stop, length, content_filter, null]
+                description: 完成原因（stop:正常结束, length:达到长度限制, content_filter:触发内容过滤器, null:生成中）
+                example: "null"
+      example:
+        {
+          "id": "msg_001",
+          "object": "chat.completion.chunk",
+          "created": 1707120000,
+          "model": "gpt-3.5-turbo",
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "role": "assistant",
+                "content": "人工智能是"
+              },
+              "finish_reason": "null"
+            }
+          ]
+        }
+
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          description: 错误代码
+          example: 400
+        message:
+          type: string
+          description: 错误消息
+          example: "请求参数错误"
+      example:
+        {
+          "code": 400,
+          "message": "请求参数错误"
+        }
