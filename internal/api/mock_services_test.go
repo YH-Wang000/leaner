@@ -43,7 +43,7 @@ func (m *MockMessageService) GetMessages(ctx context.Context, conversationID str
 }
 
 // SendMessage 发送消息
-func (m *MockMessageService) SendMessage(ctx context.Context, conversationID, content string, callback func(chunk string) error) (models.Message, error) {
+func (m *MockMessageService) SendMessage(ctx context.Context, conversationID, content string, callback func(chunk string) error) error {
 	args := m.Called(ctx, conversationID, content, callback)
-	return args.Get(0).(models.Message), args.Error(1)
+	return args.Error(0)
 }

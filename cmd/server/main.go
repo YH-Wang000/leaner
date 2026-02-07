@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 
+	"leaner/internal/analyzer"
 	"leaner/internal/api"
 	"leaner/internal/repositories"
 	gormRepo "leaner/internal/repositories/gorm"
@@ -36,7 +39,23 @@ func main() {
 
 	// 3. 创建服务实例
 	conversationService := services.NewConversationService(conversationRepo)
-	messageService := services.NewMessageService(messageRepo, conversationRepo, nil)
+	einoModelService, err := services.NewEinoModelService()
+	if err != nil {
+		log.Error(fmt.Sprintf("Failed to initialize model service: %v", err))
+		return
+	}
+	messageService := services.NewMessageService(messageRepo, conversationRepo, einoModelService)
+
+	// 4. 创建并启动分析器
+	analysisCtx, cancelAnalysis := context.WithCancel(context.Background())
+	defer cancelAnalysis()
+
+	// 创建游标存储实例
+	cursorStore := analyzer.NewGormCursorStore(db)
+	// 创建分析器实例
+	analyzer := analyzer.NewAnalyzer(messageRepo, conversationRepo, cursorStore)
+	// 每1分钟扫描一次新消息
+	go analyzer.StartAnalysisScheduler(analysisCtx, 1*time.Minute)
 
 	// 4. 创建Gin引擎
 	r := gin.New()

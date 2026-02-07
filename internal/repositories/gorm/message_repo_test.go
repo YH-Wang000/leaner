@@ -93,17 +93,13 @@ func TestMessageRepository_CreateMessage(t *testing.T) {
 			Content:        "Test Message",
 		}
 
-		resultMessage, err := repo.CreateMessage(context.Background(), message)
+		err := repo.CreateMessage(context.Background(), message)
 
 		assert.NoError(t, err)
-		assert.NotEmpty(t, resultMessage.ID)
-		assert.Equal(t, testConversation.ID, resultMessage.ConversationID)
-		assert.Equal(t, "user", resultMessage.Role)
-		assert.Equal(t, "Test Message", resultMessage.Content)
 
 		// 验证数据是否已插入数据库
 		var count int64
-		db.Model(&models.Message{}).Where("id = ?", resultMessage.ID).Count(&count)
+		db.Model(&models.Message{}).Where("conversation_id = ?", testConversation.ID).Count(&count)
 		assert.Equal(t, int64(1), count)
 	})
 
@@ -114,11 +110,9 @@ func TestMessageRepository_CreateMessage(t *testing.T) {
 			Content:        "Test Message with Auto ID",
 		}
 
-		resultMessage, err := repo.CreateMessage(context.Background(), message)
+		err := repo.CreateMessage(context.Background(), message)
 
 		assert.NoError(t, err)
-		assert.NotEmpty(t, resultMessage.ID)
-		assert.Equal(t, testConversation.ID, resultMessage.ConversationID)
 	})
 
 	t.Run("错误情况：对话不存在（外键约束）", func(t *testing.T) {
@@ -128,10 +122,9 @@ func TestMessageRepository_CreateMessage(t *testing.T) {
 			Content:        "Test Message",
 		}
 
-		resultMessage, err := repo.CreateMessage(context.Background(), message)
+		err := repo.CreateMessage(context.Background(), message)
 
 		assert.Error(t, err) // 外键约束会导致错误
-		assert.Equal(t, models.Message{}, resultMessage)
 	})
 }
 

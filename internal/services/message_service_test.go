@@ -18,6 +18,17 @@ type MockMessageRepository struct {
 	mock.Mock
 }
 
+// MockModelService 模拟模型服务，实现ModelService接口
+type MockModelService struct {
+	mock.Mock
+}
+
+// GenerateResponse 模拟生成模型响应
+func (m *MockModelService) GenerateResponse(ctx context.Context, messages []services.ModelMessage, callback func(chunk string) error) error {
+	args := m.Called(ctx, messages, callback)
+	return args.Error(0)
+}
+
 var _ repositories.MessageRepository = &MockMessageRepository{}
 
 // GetMessages 模拟获取消息列表
@@ -27,9 +38,9 @@ func (m *MockMessageRepository) GetMessages(ctx context.Context, conversationID 
 }
 
 // CreateMessage 模拟创建消息
-func (m *MockMessageRepository) CreateMessage(ctx context.Context, message models.Message) (models.Message, error) {
+func (m *MockMessageRepository) CreateMessage(ctx context.Context, message models.Message) error {
 	args := m.Called(ctx, message)
-	return args.Get(0).(models.Message), args.Error(1)
+	return args.Error(0)
 }
 
 // GetMessageByID 模拟根据ID获取消息
@@ -149,8 +160,11 @@ func TestMessageService_GetMessages(t *testing.T) {
 					Return(tc.mockMessages, tc.mockHasMore, tc.mockError)
 			}
 
+			// 创建模拟模型服务
+			mockModelService := &MockModelService{}
+			
 			// 创建服务实例
-			service := services.NewMessageService(mockMsgRepo, mockConvRepo, nil)
+			service := services.NewMessageService(mockMsgRepo, mockConvRepo, mockModelService)
 
 			// 调用方法
 			messages, hasMore, err := service.GetMessages(context.Background(), tc.conversationID, tc.limit, tc.before, tc.after)
@@ -250,16 +264,22 @@ func TestMessageService_SendMessage(t *testing.T) {
 			// 设置消息仓库mock行为
 			if !tc.expectedError || tc.mockError != nil {
 				mockMsgRepo.On("CreateMessage", mock.Anything, mock.AnythingOfType("models.Message")).
-					Return(tc.mockMessage, tc.mockError)
+					Return(tc.mockError)
 				mockMsgRepo.On("GetMessages", mock.Anything, tc.conversationID, 10, "", "").
 					Return([]models.Message{}, false, nil)
 			}
 
+			// 创建模拟模型服务
+			mockModelService := &MockModelService{}
+			// 设置模型服务mock行为
+			mockModelService.On("GenerateResponse", mock.Anything, mock.Anything, mock.Anything).
+				Return(nil)
+			
 			// 创建服务实例
-			service := services.NewMessageService(mockMsgRepo, mockConvRepo, nil)
+			service := services.NewMessageService(mockMsgRepo, mockConvRepo, mockModelService)
 
 			// 调用方法
-			message, err := service.SendMessage(context.Background(), tc.conversationID, tc.content, func(chunk string) error {
+			err := service.SendMessage(context.Background(), tc.conversationID, tc.content, func(chunk string) error {
 				// 空回调函数，仅用于测试
 				return nil
 			})
@@ -268,10 +288,8 @@ func TestMessageService_SendMessage(t *testing.T) {
 			if tc.expectedError {
 				assert.Error(t, err)
 				assert.Contains(t, err.Error(), tc.errorMessage)
-				assert.Equal(t, models.Message{}, message)
 			} else {
 				assert.NoError(t, err)
-				assert.Equal(t, tc.mockMessage, message)
 				mockMsgRepo.AssertCalled(t, "CreateMessage", mock.Anything, mock.AnythingOfType("models.Message"))
 			}
 

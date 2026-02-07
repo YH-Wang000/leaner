@@ -65,17 +65,13 @@ func (r *messageRepository) GetMessages(ctx context.Context, conversationID stri
 }
 
 // CreateMessage 创建消息
-func (r *messageRepository) CreateMessage(ctx context.Context, message models.Message) (models.Message, error) {
+func (r *messageRepository) CreateMessage(ctx context.Context, message models.Message) error {
 	// 如果没有ID，生成一个
 	if message.ID == "" {
 		message.ID = fmt.Sprintf("msg_%d", time.Now().UnixNano()/1000000)
 	}
 
-	if err := r.db.WithContext(ctx).Create(&message).Error; err != nil {
-		return models.Message{}, fmt.Errorf("failed to create message: %w", err)
-	}
-
-	return message, nil
+	return r.db.WithContext(ctx).Create(&message).Error
 }
 
 // GetMessageByID 根据ID获取消息

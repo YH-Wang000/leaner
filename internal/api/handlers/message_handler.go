@@ -166,7 +166,7 @@ func (h *MessageHandler) SendMessage(c *gin.Context) {
 	}
 
 	// 调用服务层发送消息
-	_, err := h.service.SendMessage(c.Request.Context(), conversationID, req.Content, callback)
+	err := h.service.SendMessage(c.Request.Context(), conversationID, req.Content, callback)
 	if err != nil {
 		log.Error("Failed to send message", "error", err, "conversationId", conversationID)
 		// 发送错误信息

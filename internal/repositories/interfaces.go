@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"context"
+
 	"leaner/internal/models"
 )
 
@@ -48,7 +49,7 @@ type MessageRepository interface {
 	// ctx: 上下文
 	// message: 消息对象
 	// 返回值: 消息, 错误
-	CreateMessage(ctx context.Context, message models.Message) (models.Message, error)
+	CreateMessage(ctx context.Context, message models.Message) error
 
 	// GetMessageByID 根据ID获取消息
 	// ctx: 上下文

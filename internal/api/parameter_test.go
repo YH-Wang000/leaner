@@ -47,7 +47,7 @@ func TestParameterValidation(t *testing.T) {
 	mockMessageService.On("GetMessages", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return([]models.Message{}, false, nil)
 	mockMessageService.On("SendMessage", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Return(models.Message{ID: "msg_001", ConversationID: "conv_001", Content: "Test", Role: "user", CreatedAt: time.Date(2026, 2, 6, 0, 0, 0, 0, time.UTC)}, nil)
+		Return(nil)
 
 	// 创建Services结构体实例
 	services := api.NewServices(mockConversationService, mockMessageService)
