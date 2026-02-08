@@ -8,6 +8,7 @@ import (
 
 	"leaner/internal/models"
 	"leaner/internal/repositories"
+	"leaner/internal/services"
 )
 
 // Analyzer 消息分析器
@@ -15,12 +16,12 @@ type Analyzer struct {
 	msgRepo      repositories.MessageRepository
 	convRepo     repositories.ConversationRepository
 	cursorStore  CursorStore          // 分析游标存储
-	ragService   interface{}          // RAG服务
+	ragService   services.RagService  // RAG服务
 	lastAnalyzed map[string]time.Time // 内存中的分析游标缓存
 }
 
 // NewAnalyzer 创建消息分析器实例
-func NewAnalyzer(msgRepo repositories.MessageRepository, convRepo repositories.ConversationRepository, cursorStore CursorStore, ragService interface{}) *Analyzer {
+func NewAnalyzer(msgRepo repositories.MessageRepository, convRepo repositories.ConversationRepository, cursorStore CursorStore, ragService services.RagService) *Analyzer {
 	return &Analyzer{
 		msgRepo:      msgRepo,
 		convRepo:     convRepo,
@@ -127,17 +128,11 @@ func (a *Analyzer) startAnalysisTask(conversationID string, messages []models.Me
 
 	// 如果有RAG服务，更新知识
 	if a.ragService != nil {
-		// 检查ragService是否实现了UpdateKnowledge方法
-		type ragServiceInterface interface {
-			UpdateKnowledge(context.Context, string) error
-		}
-		if rs, ok := a.ragService.(ragServiceInterface); ok {
-			err := rs.UpdateKnowledge(context.Background(), contentBuilder.String())
-			if err != nil {
-				log.Printf("Error updating knowledge: %v\n", err)
-			} else {
-				log.Printf("Successfully updated knowledge for conversation %s\n", conversationID)
-			}
+		err := a.ragService.UpdateKnowledge(context.Background(), contentBuilder.String())
+		if err != nil {
+			log.Printf("Error updating knowledge: %v\n", err)
+		} else {
+			log.Printf("Successfully updated knowledge for conversation %s\n", conversationID)
 		}
 	}
 
