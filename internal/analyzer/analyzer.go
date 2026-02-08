@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"leaner/internal/models"
 	"leaner/internal/repositories"
 )
 
@@ -87,12 +88,7 @@ func (a *Analyzer) analyzeNewMessages(ctx context.Context) {
 		// 如果有新消息，启动分析任务
 		if len(messages) > 0 {
 			log.Printf("Found %d new messages for conversation %s\n", len(messages), conv.ID)
-			// 将[]models.Message转换为[]interface{}
-			messageInterfaces := make([]interface{}, len(messages))
-			for i, msg := range messages {
-				messageInterfaces[i] = msg
-			}
-			a.startAnalysisTask(conv.ID, messageInterfaces)
+			a.startAnalysisTask(conv.ID, messages)
 
 			// 更新最后分析时间为当前时间
 			newCursorTime := time.Now()
@@ -112,7 +108,7 @@ func (a *Analyzer) analyzeNewMessages(ctx context.Context) {
 }
 
 // startAnalysisTask 启动分析任务
-func (a *Analyzer) startAnalysisTask(conversationID string, messages []interface{}) {
+func (a *Analyzer) startAnalysisTask(conversationID string, messages []models.Message) {
 	// 这里是分析任务的启动逻辑
 	// 由于是外部系统，我们可以模拟一个HTTP请求或消息队列发送
 	log.Printf("Starting analysis task for conversation %s with %d messages\n", conversationID, len(messages))
