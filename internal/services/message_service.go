@@ -106,38 +106,8 @@ func (s *messageService) SendMessage(ctx context.Context, conversationID, conten
 		})
 	}
 
-	// 构建上下文用于知识检索
-	var context []string
-	for _, msg := range historyMessages {
-		context = append(context, msg.Role+": "+msg.Content)
-	}
-
-	// 检索相关知识
-	var knowledge []string
-	if s.ragService != nil {
-		options := RetrieveOptions{
-			TopK:      3,
-			Threshold: 0.7,
-			Freshness: true,
-		}
-		knowledge, err = s.ragService.RetrieveKnowledge(ctx, content, context, options)
-		if err != nil {
-			// 记录错误但不中断流程
-			// TODO: 添加日志记录
-		}
-	}
-
-	// 如果有检索到的知识，添加到消息列表
-	if len(knowledge) > 0 {
-		knowledgeContent := "相关知识: "
-		for _, k := range knowledge {
-			knowledgeContent += "\n- " + k
-		}
-		messages = append(messages, ModelMessage{
-			Role:    "system",
-			Content: knowledgeContent,
-		})
-	}
+	// 处理知识检索和添加
+	s.processKnowledgeRetrieval(ctx, content, historyMessages, &messages)
 
 	// 添加当前消息到消息列表
 	messages = append(messages, ModelMessage{
@@ -148,13 +118,8 @@ func (s *messageService) SendMessage(ctx context.Context, conversationID, conten
 	// 创建响应内容缓冲区
 	var responseBuilder strings.Builder
 
-	// 创建装饰器回调函数，用于累积响应内容并发送给原始回调
-	decoratedCallback := func(chunk string) error {
-		// 累积响应内容
-		responseBuilder.WriteString(chunk)
-		// 调用原始回调函数，发送流式响应
-		return callback(chunk)
-	}
+	// 创建装饰器回调函数
+	decoratedCallback := s.createDecoratedCallback(&responseBuilder, callback)
 
 	// 使用模型服务生成响应
 	if err := s.modelService.GenerateResponse(ctx, messages, decoratedCallback); err != nil {
@@ -162,18 +127,88 @@ func (s *messageService) SendMessage(ctx context.Context, conversationID, conten
 	}
 
 	// 将模型响应保存到数据库
-	responseContent := responseBuilder.String()
-	if responseContent != "" {
-		assistantMessage := models.Message{
-			ConversationID: conversationID,
-			Role:           MsgRoleAssistant,
-			Content:        responseContent,
-		}
+	return s.saveAssistantMessage(ctx, conversationID, responseBuilder.String())
+}
 
-		if err := s.repo.CreateMessage(ctx, assistantMessage); err != nil {
-			return err
-		}
+// processKnowledgeRetrieval 处理知识检索和添加
+func (s *messageService) processKnowledgeRetrieval(ctx context.Context, content string, historyMessages []models.Message, messages *[]ModelMessage) {
+	// 构建上下文用于知识检索
+	context := s.buildRetrievalContext(historyMessages)
+
+	// 检索相关知识
+	knowledge := s.retrieveKnowledge(ctx, content, context)
+
+	// 如果有检索到的知识，添加到消息列表
+	if len(knowledge) > 0 {
+		s.addKnowledgeToMessages(knowledge, messages)
+	}
+}
+
+// buildRetrievalContext 构建用于知识检索的上下文
+func (s *messageService) buildRetrievalContext(historyMessages []models.Message) []string {
+	var context []string
+	for _, msg := range historyMessages {
+		context = append(context, msg.Role+": "+msg.Content)
+	}
+	return context
+}
+
+// retrieveKnowledge 检索相关知识
+func (s *messageService) retrieveKnowledge(ctx context.Context, content string, context []string) []string {
+	if s.ragService == nil {
+		return []string{}
 	}
 
-	return nil
+	options := RetrieveOptions{
+		TopK:      3,
+		Threshold: 0.7,
+		Freshness: true,
+	}
+
+	knowledge, err := s.ragService.RetrieveKnowledge(ctx, content, context, options)
+	if err != nil {
+		// 记录错误但不中断流程
+		// TODO: 添加日志记录
+		return []string{}
+	}
+
+	return knowledge
+}
+
+// addKnowledgeToMessages 将知识添加到消息列表
+func (s *messageService) addKnowledgeToMessages(knowledge []string, messages *[]ModelMessage) {
+	knowledgeContent := "相关知识: "
+	for _, k := range knowledge {
+		knowledgeContent += "\n- " + k
+	}
+
+	*messages = append(*messages, ModelMessage{
+		Role:    "system",
+		Content: knowledgeContent,
+	})
+}
+
+// createDecoratedCallback 创建装饰器回调函数
+func (s *messageService) createDecoratedCallback(responseBuilder *strings.Builder, originalCallback func(chunk string) error) func(chunk string) error {
+	return func(chunk string) error {
+		// 累积响应内容
+		responseBuilder.WriteString(chunk)
+		// 调用原始回调函数，发送流式响应
+		return originalCallback(chunk)
+	}
+}
+
+// saveAssistantMessage 保存助手消息
+func (s *messageService) saveAssistantMessage(ctx context.Context, conversationID string, content string) error {
+	if content == "" {
+		return nil
+	}
+
+	assistantMessage := models.Message{
+		ConversationID: conversationID,
+		Role:           MsgRoleAssistant,
+		Content:        content,
+	}
+
+	return s.repo.CreateMessage(ctx, assistantMessage)
 }
