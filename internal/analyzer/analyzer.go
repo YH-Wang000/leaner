@@ -92,27 +92,32 @@ func (a *Analyzer) analyzeNewMessages(ctx context.Context) {
 		// 如果有新消息，启动分析任务
 		if len(messages) > 0 {
 			log.Printf("Found %d new messages for conversation %s\n", len(messages), conv.ID)
-			a.startAnalysisTask(conv.ID, messages)
+			err := a.startAnalysisTask(conv.ID, messages)
 
-			// 更新最后分析时间为当前时间
-			newCursorTime := time.Now()
-			a.lastAnalyzed[conv.ID] = newCursorTime
+			// 只有分析成功才更新游标
+			if err == nil {
+				// 更新最后分析时间为当前时间
+				newCursorTime := time.Now()
+				a.lastAnalyzed[conv.ID] = newCursorTime
 
-			// 持久化到存储
-			if a.cursorStore != nil {
-				err := a.cursorStore.SetCursor(ctx, conv.ID, newCursorTime)
-				if err != nil {
-					log.Printf("Error saving cursor for conversation %s: %v\n", conv.ID, err)
-				} else {
-					log.Printf("Saved analysis cursor for conversation %s\n", conv.ID)
+				// 持久化到存储
+				if a.cursorStore != nil {
+					err := a.cursorStore.SetCursor(ctx, conv.ID, newCursorTime)
+					if err != nil {
+						log.Printf("Error saving cursor for conversation %s: %v\n", conv.ID, err)
+					} else {
+						log.Printf("Saved analysis cursor for conversation %s\n", conv.ID)
+					}
 				}
+			} else {
+				log.Printf("Analysis task failed for conversation %s, skipping cursor update\n", conv.ID)
 			}
 		}
 	}
 }
 
 // startAnalysisTask 启动分析任务
-func (a *Analyzer) startAnalysisTask(conversationID string, messages []models.Message) {
+func (a *Analyzer) startAnalysisTask(conversationID string, messages []models.Message) error {
 	// 这里是分析任务的启动逻辑
 	// 由于是外部系统，我们可以模拟一个HTTP请求或消息队列发送
 	log.Printf("Starting analysis task for conversation %s with %d messages\n", conversationID, len(messages))
@@ -131,6 +136,7 @@ func (a *Analyzer) startAnalysisTask(conversationID string, messages []models.Me
 		err := a.ragService.UpdateKnowledge(context.Background(), contentBuilder.String())
 		if err != nil {
 			log.Printf("Error updating knowledge: %v\n", err)
+			return err
 		} else {
 			log.Printf("Successfully updated knowledge for conversation %s\n", conversationID)
 		}
@@ -138,4 +144,6 @@ func (a *Analyzer) startAnalysisTask(conversationID string, messages []models.Me
 
 	// TODO: 实现与外部分析系统的集成
 	// 例如：发送HTTP请求、写入消息队列等
+
+	return nil
 }
