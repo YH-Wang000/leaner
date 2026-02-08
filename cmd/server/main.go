@@ -49,16 +49,18 @@ func createRepositories(db *gorm.DB) (repositories.ConversationRepository, repos
 }
 
 // createServices 创建服务实例
-func createServices(conversationRepo repositories.ConversationRepository, messageRepo repositories.MessageRepository, log logger.Logger) (*AppServices, error) {
+func createServices(conversationRepo repositories.ConversationRepository, messageRepo repositories.MessageRepository) (*AppServices, error) {
 	conversationService := services.NewConversationService(conversationRepo)
 
 	einoModelService, err := services.NewEinoModelService()
 	if err != nil {
-		log.Error(fmt.Sprintf("Failed to initialize model service: %v", err))
 		return nil, err
 	}
 
-	ragService := rag.NewRagService()
+	ragService, err := rag.NewRagService()
+	if err != nil {
+		return nil, err
+	}
 	messageService := services.NewMessageService(messageRepo, conversationRepo, einoModelService, ragService)
 
 	return &AppServices{
@@ -121,8 +123,9 @@ func main() {
 	conversationRepo, messageRepo := createRepositories(db)
 
 	// 3. 创建服务实例
-	services, err := createServices(conversationRepo, messageRepo, log)
+	services, err := createServices(conversationRepo, messageRepo)
 	if err != nil {
+		log.Error(fmt.Sprintf("Failed to create service: %v", err))
 		return
 	}
 

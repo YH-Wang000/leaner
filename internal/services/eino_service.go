@@ -7,9 +7,10 @@ import (
 	"io"
 	"log"
 
+	"leaner/pkg/utils"
+
 	"github.com/cloudwego/eino-ext/components/model/ollama"
 	"github.com/cloudwego/eino/adk"
-	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
 )
 
@@ -38,7 +39,7 @@ func NewEinoModelService() (ModelService, error) {
 	runner := adk.NewRunner(context.Background(), adk.RunnerConfig{
 		EnableStreaming: true,
 		Agent:           agent,
-		CheckPointStore: NewInMemoryStore(),
+		CheckPointStore: utils.NewInMemoryStore(),
 	})
 	return &EinoModelService{
 		runner: runner,
@@ -79,26 +80,6 @@ func (e *EinoModelService) GenerateResponse(ctx context.Context, messages []Mode
 		}
 	}
 	return nil
-}
-
-func NewInMemoryStore() compose.CheckPointStore {
-	return &inMemoryStore{
-		mem: map[string][]byte{},
-	}
-}
-
-type inMemoryStore struct {
-	mem map[string][]byte
-}
-
-func (i *inMemoryStore) Set(ctx context.Context, key string, value []byte) error {
-	i.mem[key] = value
-	return nil
-}
-
-func (i *inMemoryStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
-	v, ok := i.mem[key]
-	return v, ok, nil
 }
 
 var roleMap = map[string]schema.RoleType{
