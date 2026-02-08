@@ -3,6 +3,7 @@ package analyzer
 import (
 	"context"
 	"log"
+	"strings"
 	"time"
 
 	"leaner/internal/models"
@@ -14,15 +15,17 @@ type Analyzer struct {
 	msgRepo      repositories.MessageRepository
 	convRepo     repositories.ConversationRepository
 	cursorStore  CursorStore          // 分析游标存储
+	ragService   interface{}          // RAG服务
 	lastAnalyzed map[string]time.Time // 内存中的分析游标缓存
 }
 
 // NewAnalyzer 创建消息分析器实例
-func NewAnalyzer(msgRepo repositories.MessageRepository, convRepo repositories.ConversationRepository, cursorStore CursorStore) *Analyzer {
+func NewAnalyzer(msgRepo repositories.MessageRepository, convRepo repositories.ConversationRepository, cursorStore CursorStore, ragService interface{}) *Analyzer {
 	return &Analyzer{
 		msgRepo:      msgRepo,
 		convRepo:     convRepo,
 		cursorStore:  cursorStore,
+		ragService:   ragService,
 		lastAnalyzed: make(map[string]time.Time),
 	}
 }
@@ -112,6 +115,31 @@ func (a *Analyzer) startAnalysisTask(conversationID string, messages []models.Me
 	// 这里是分析任务的启动逻辑
 	// 由于是外部系统，我们可以模拟一个HTTP请求或消息队列发送
 	log.Printf("Starting analysis task for conversation %s with %d messages\n", conversationID, len(messages))
+
+	// 构建知识内容
+	var contentBuilder strings.Builder
+	contentBuilder.WriteString("对话ID: " + conversationID + "\n")
+	contentBuilder.WriteString("对话内容:\n")
+
+	for _, msg := range messages {
+		contentBuilder.WriteString(msg.Role + ": " + msg.Content + "\n")
+	}
+
+	// 如果有RAG服务，更新知识
+	if a.ragService != nil {
+		// 检查ragService是否实现了UpdateKnowledge方法
+		type ragServiceInterface interface {
+			UpdateKnowledge(context.Context, string) error
+		}
+		if rs, ok := a.ragService.(ragServiceInterface); ok {
+			err := rs.UpdateKnowledge(context.Background(), contentBuilder.String())
+			if err != nil {
+				log.Printf("Error updating knowledge: %v\n", err)
+			} else {
+				log.Printf("Successfully updated knowledge for conversation %s\n", conversationID)
+			}
+		}
+	}
 
 	// TODO: 实现与外部分析系统的集成
 	// 例如：发送HTTP请求、写入消息队列等

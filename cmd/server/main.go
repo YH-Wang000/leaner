@@ -44,7 +44,9 @@ func main() {
 		log.Error(fmt.Sprintf("Failed to initialize model service: %v", err))
 		return
 	}
-	messageService := services.NewMessageService(messageRepo, conversationRepo, einoModelService)
+	// 创建RAG服务实例
+	ragService := services.NewRagService()
+	messageService := services.NewMessageService(messageRepo, conversationRepo, einoModelService, ragService)
 
 	// 4. 创建并启动分析器
 	analysisCtx, cancelAnalysis := context.WithCancel(context.Background())
@@ -53,7 +55,7 @@ func main() {
 	// 创建游标存储实例
 	cursorStore := analyzer.NewGormCursorStore(db)
 	// 创建分析器实例
-	analyzer := analyzer.NewAnalyzer(messageRepo, conversationRepo, cursorStore)
+	analyzer := analyzer.NewAnalyzer(messageRepo, conversationRepo, cursorStore, ragService)
 	// 每1分钟扫描一次新消息
 	go analyzer.StartAnalysisScheduler(analysisCtx, 1*time.Minute)
 

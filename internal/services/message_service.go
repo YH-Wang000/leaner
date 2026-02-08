@@ -39,11 +39,12 @@ type messageService struct {
 	repo         repositories.MessageRepository
 	convRepo     repositories.ConversationRepository
 	modelService ModelService
+	ragService   RagService
 }
 
 // NewMessageService 创建消息服务实例
-func NewMessageService(repo repositories.MessageRepository, convRepo repositories.ConversationRepository, modelService ModelService) MessageService {
-	return &messageService{repo: repo, convRepo: convRepo, modelService: modelService}
+func NewMessageService(repo repositories.MessageRepository, convRepo repositories.ConversationRepository, modelService ModelService, ragService RagService) MessageService {
+	return &messageService{repo: repo, convRepo: convRepo, modelService: modelService, ragService: ragService}
 }
 
 // GetMessages 获取对话内历史消息列表
@@ -102,6 +103,39 @@ func (s *messageService) SendMessage(ctx context.Context, conversationID, conten
 		messages = append(messages, ModelMessage{
 			Role:    msg.Role,
 			Content: msg.Content,
+		})
+	}
+
+	// 构建上下文用于知识检索
+	var context []string
+	for _, msg := range historyMessages {
+		context = append(context, msg.Role+": "+msg.Content)
+	}
+
+	// 检索相关知识
+	var knowledge []string
+	if s.ragService != nil {
+		options := RetrieveOptions{
+			TopK:      3,
+			Threshold: 0.7,
+			Freshness: true,
+		}
+		knowledge, err = s.ragService.RetrieveKnowledge(ctx, content, context, options)
+		if err != nil {
+			// 记录错误但不中断流程
+			// TODO: 添加日志记录
+		}
+	}
+
+	// 如果有检索到的知识，添加到消息列表
+	if len(knowledge) > 0 {
+		knowledgeContent := "相关知识: "
+		for _, k := range knowledge {
+			knowledgeContent += "\n- " + k
+		}
+		messages = append(messages, ModelMessage{
+			Role:    "system",
+			Content: knowledgeContent,
 		})
 	}
 
