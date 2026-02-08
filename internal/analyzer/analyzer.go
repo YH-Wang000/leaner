@@ -2,30 +2,35 @@ package analyzer
 
 import (
 	"context"
-	"log"
 	"strings"
 	"time"
 
 	"leaner/internal/models"
 	"leaner/internal/rag"
 	"leaner/internal/repositories"
+	"leaner/pkg/logger"
 )
 
 // Analyzer 消息分析器
 type Analyzer struct {
 	msgRepo      repositories.MessageRepository
 	convRepo     repositories.ConversationRepository
-	cursorStore  CursorStore          // 分析游标存储
-	ragService   rag.RagService       // RAG服务
-	lastAnalyzed map[string]time.Time // 内存中的分析游标缓存
+	cursorStore  repositories.CursorRepo // 分析游标存储
+	ragService   rag.RagService          // RAG服务
+	lastAnalyzed map[string]time.Time    // 内存中的分析游标缓存
 }
 
 // NewAnalyzer 创建消息分析器实例
-func NewAnalyzer(msgRepo repositories.MessageRepository, convRepo repositories.ConversationRepository, cursorStore CursorStore, ragService rag.RagService) *Analyzer {
+func NewAnalyzer(
+	msgRepo repositories.MessageRepository,
+	convRepo repositories.ConversationRepository,
+	cursorRepo repositories.CursorRepo,
+	ragService rag.RagService,
+) *Analyzer {
 	return &Analyzer{
 		msgRepo:      msgRepo,
 		convRepo:     convRepo,
-		cursorStore:  cursorStore,
+		cursorStore:  cursorRepo,
 		ragService:   ragService,
 		lastAnalyzed: make(map[string]time.Time),
 	}
@@ -33,19 +38,20 @@ func NewAnalyzer(msgRepo repositories.MessageRepository, convRepo repositories.C
 
 // StartAnalysisScheduler 启动分析调度器
 func (a *Analyzer) StartAnalysisScheduler(ctx context.Context, interval time.Duration) {
+	log := logger.Get(logger.AnalyzerLogger)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
-	log.Println("Starting message analysis scheduler...")
+	log.Info("Starting message analysis scheduler")
 
 	// 从持久化存储加载分析游标
 	if a.cursorStore != nil {
 		cursors, err := a.cursorStore.GetAllCursors(ctx)
 		if err != nil {
-			log.Printf("Error loading cursors: %v\n", err)
+			log.Error("Error loading cursors", "error", err)
 		} else {
 			a.lastAnalyzed = cursors
-			log.Printf("Loaded %d analysis cursors from storage\n", len(cursors))
+			log.Info("Loaded analysis cursors from storage", "count", len(cursors))
 		}
 	}
 
@@ -58,7 +64,7 @@ func (a *Analyzer) StartAnalysisScheduler(ctx context.Context, interval time.Dur
 		case <-ticker.C:
 			a.analyzeNewMessages(ctx)
 		case <-ctx.Done():
-			log.Println("Stopping message analysis scheduler...")
+			log.Info("Stopping message analysis scheduler")
 			return
 		}
 	}
@@ -66,12 +72,13 @@ func (a *Analyzer) StartAnalysisScheduler(ctx context.Context, interval time.Dur
 
 // analyzeNewMessages 分析新消息
 func (a *Analyzer) analyzeNewMessages(ctx context.Context) {
-	log.Println("Scanning for new messages...")
+	log := logger.Get(logger.AnalyzerLogger)
+	log.Info("Scanning for new messages")
 
 	// 获取所有对话
 	conversations, _, err := a.convRepo.GetConversations(ctx, 1, 1000) // 假设最多1000个对话
 	if err != nil {
-		log.Printf("Error getting conversations: %v\n", err)
+		log.Error("Error getting conversations", "error", err)
 		return
 	}
 
@@ -85,13 +92,13 @@ func (a *Analyzer) analyzeNewMessages(ctx context.Context) {
 		// 获取最后分析时间之后的消息
 		messages, _, err := a.msgRepo.GetMessages(ctx, conv.ID, 100, "", lastAnalyzed.Format(time.RFC3339))
 		if err != nil {
-			log.Printf("Error getting messages for conversation %s: %v\n", conv.ID, err)
+			log.Error("Error getting messages for conversation", "conversationID", conv.ID, "error", err)
 			continue
 		}
 
 		// 如果有新消息，启动分析任务
 		if len(messages) > 0 {
-			log.Printf("Found %d new messages for conversation %s\n", len(messages), conv.ID)
+			log.Info("Found new messages for conversation", "count", len(messages), "conversationID", conv.ID)
 			err := a.startAnalysisTask(conv.ID, messages)
 
 			// 只有分析成功才更新游标
@@ -104,13 +111,13 @@ func (a *Analyzer) analyzeNewMessages(ctx context.Context) {
 				if a.cursorStore != nil {
 					err := a.cursorStore.SetCursor(ctx, conv.ID, newCursorTime)
 					if err != nil {
-						log.Printf("Error saving cursor for conversation %s: %v\n", conv.ID, err)
+						log.Error("Error saving cursor for conversation", "conversationID", conv.ID, "error", err)
 					} else {
-						log.Printf("Saved analysis cursor for conversation %s\n", conv.ID)
+						log.Info("Saved analysis cursor for conversation", "conversationID", conv.ID)
 					}
 				}
 			} else {
-				log.Printf("Analysis task failed for conversation %s, skipping cursor update\n", conv.ID)
+				log.Warn("Analysis task failed for conversation, skipping cursor update", "conversationID", conv.ID)
 			}
 		}
 	}
@@ -120,7 +127,8 @@ func (a *Analyzer) analyzeNewMessages(ctx context.Context) {
 func (a *Analyzer) startAnalysisTask(conversationID string, messages []models.Message) error {
 	// 这里是分析任务的启动逻辑
 	// 由于是外部系统，我们可以模拟一个HTTP请求或消息队列发送
-	log.Printf("Starting analysis task for conversation %s with %d messages\n", conversationID, len(messages))
+	log := logger.Get(logger.AnalyzerLogger)
+	log.Info("Starting analysis task for conversation", "conversationID", conversationID, "messageCount", len(messages))
 
 	// 构建知识内容
 	var contentBuilder strings.Builder
@@ -135,10 +143,10 @@ func (a *Analyzer) startAnalysisTask(conversationID string, messages []models.Me
 	if a.ragService != nil {
 		err := a.ragService.UpdateKnowledge(context.Background(), contentBuilder.String())
 		if err != nil {
-			log.Printf("Error updating knowledge: %v\n", err)
+			log.Error("Error updating knowledge", "conversationID", conversationID, "error", err)
 			return err
 		} else {
-			log.Printf("Successfully updated knowledge for conversation %s\n", conversationID)
+			log.Info("Successfully updated knowledge for conversation", "conversationID", conversationID)
 		}
 	}
 

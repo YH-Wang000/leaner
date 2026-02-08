@@ -38,8 +38,8 @@ type Config struct {
 	FileConfig FileConfig
 }
 
-// DefaultConfig 返回默认的日志配置
-func DefaultConfig() Config {
+// defaultConfig 返回默认的日志配置
+func defaultConfig() Config {
 	return Config{
 		Output: OutputConsole,
 		Level:  slog.LevelInfo,

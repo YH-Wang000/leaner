@@ -19,51 +19,47 @@ import (
 	"gorm.io/gorm"
 )
 
-// AppServices 应用服务集合
-type AppServices struct {
+// SrvCtx 应用服务集合
+type SrvCtx struct {
 	conversationService services.ConversationService
 	messageService      services.MessageService
 	ragService          rag.RagService
 }
 
-// ToApiServices 转换为API服务结构体
-func (a *AppServices) ToApiServices() *api.Services {
-	return api.NewServices(a.conversationService, a.messageService)
-}
-
-// initDatabase 初始化数据库
-func initDatabase(dbURL string, log logger.Logger) (*gorm.DB, error) {
-	db, err := repositories.InitDatabase(dbURL)
-	if err != nil {
-		log.Error(fmt.Sprintf("Failed to initialize database: %v", err))
-		return nil, err
-	}
-	return db, nil
+type RepoCtx struct {
+	conversationRepo repositories.ConversationRepository
+	messageRepo      repositories.MessageRepository
+	cursorRepo       repositories.CursorRepo
 }
 
 // createRepositories 创建仓库实例
-func createRepositories(db *gorm.DB) (repositories.ConversationRepository, repositories.MessageRepository) {
-	conversationRepo := gormRepo.NewConversationRepository(db)
-	messageRepo := gormRepo.NewMessageRepository(db)
-	return conversationRepo, messageRepo
+func createRepositories(db *gorm.DB) *RepoCtx {
+	return &RepoCtx{
+		conversationRepo: gormRepo.NewConversationRepository(db),
+		messageRepo:      gormRepo.NewMessageRepository(db),
+		cursorRepo:       gormRepo.NewGormCursorStore(db),
+	}
 }
 
 // createServices 创建服务实例
-func createServices(conversationRepo repositories.ConversationRepository, messageRepo repositories.MessageRepository) (*AppServices, error) {
-	conversationService := services.NewConversationService(conversationRepo)
+func createServices(repoCtx *RepoCtx) (*SrvCtx, error) {
+	log := logger.Get(logger.DefaultLogger)
+	conversationService := services.NewConversationService(repoCtx.conversationRepo)
 
 	einoModelService, err := services.NewEinoModelService()
 	if err != nil {
+		log.Error(fmt.Sprintf("Failed to create model service: %v", err))
 		return nil, err
 	}
 
 	ragService, err := rag.NewRagService()
 	if err != nil {
+		log.Error(fmt.Sprintf("Failed to create RAG service: %v", err))
 		return nil, err
 	}
-	messageService := services.NewMessageService(messageRepo, conversationRepo, einoModelService, ragService)
+	messageService := services.NewMessageService(repoCtx.messageRepo, repoCtx.conversationRepo, einoModelService, ragService)
 
-	return &AppServices{
+	return &SrvCtx{
 		conversationService: conversationService,
 		messageService:      messageService,
 		ragService:          ragService,
@@ -71,41 +67,30 @@ func createServices(conversationRepo repositories.ConversationRepository, messag
 }
 
 // startAnalyzer 启动分析器
-func startAnalyzer(ctx context.Context, messageRepo repositories.MessageRepository, conversationRepo repositories.ConversationRepository, ragService rag.RagService, db *gorm.DB) {
-	// 创建游标存储实例
-	cursorStore := analyzer.NewGormCursorStore(db)
+func startAnalyzer(ctx context.Context, repoCtx *RepoCtx, srvCtx *SrvCtx) {
 	// 创建分析器实例
-	analyzer := analyzer.NewAnalyzer(messageRepo, conversationRepo, cursorStore, ragService)
+	analyzer := analyzer.NewAnalyzer(repoCtx.messageRepo, repoCtx.conversationRepo, repoCtx.cursorRepo, srvCtx.ragService)
 	// 每1分钟扫描一次新消息
 	go analyzer.StartAnalysisScheduler(ctx, 1*time.Minute)
 }
 
 // setupServer 设置服务器
-func setupServer(services *AppServices) *gin.Engine {
+func setupServer(srvCtx *SrvCtx) *gin.Engine {
 	r := gin.New()
 
 	// 添加中间件
 	r.Use(gin.Recovery())
 	r.Use(cors.Default())
 
-	// 创建Services结构体实例
-	apiServices := services.ToApiServices()
-
-	// 注册路由
-	api.RegisterRoutes(r, apiServices)
+	api.RegisterRoutes(r, srvCtx.conversationService, srvCtx.messageService)
 
 	return r
 }
 
-// startServer 启动服务器
-func startServer(r *gin.Engine, port int, log logger.Logger) error {
-	log.Info(fmt.Sprintf("Server starting on port %d", port))
-	return r.Run(fmt.Sprintf(":%d", port))
-}
-
 func main() {
-	// 初始化日志
-	log := logger.New(logger.DefaultConfig())
+	// 初始化日志系统
+	logger.Init()
+	log := logger.Get(logger.DefaultLogger)
 
 	// 设置Gin模式
 	gin.SetMode(gin.ReleaseMode)
@@ -114,16 +99,17 @@ func main() {
 	dbURL := "postgres://postgres:123456@localhost:5432/postgres?sslmode=disable"
 
 	// 1. 初始化数据库
-	db, err := initDatabase(dbURL, log)
+	db, err := repositories.InitDatabase(dbURL)
 	if err != nil {
+		log.Error(fmt.Sprintf("Failed to initialize database: %v", err))
 		return
 	}
 
 	// 2. 创建仓库实例
-	conversationRepo, messageRepo := createRepositories(db)
+	repoCtx := createRepositories(db)
 
 	// 3. 创建服务实例
-	services, err := createServices(conversationRepo, messageRepo)
+	srvCtx, err := createServices(repoCtx)
 	if err != nil {
 		log.Error(fmt.Sprintf("Failed to create service: %v", err))
 		return
@@ -132,13 +118,15 @@ func main() {
 	// 4. 创建并启动分析器
 	analysisCtx, cancelAnalysis := context.WithCancel(context.Background())
 	defer cancelAnalysis()
-	startAnalyzer(analysisCtx, messageRepo, conversationRepo, services.ragService, db)
+	startAnalyzer(analysisCtx, repoCtx, srvCtx)
 
 	// 5. 设置服务器
-	r := setupServer(services)
+	r := setupServer(srvCtx)
 
 	// 6. 启动服务器
-	if err := startServer(r, 8080, log); err != nil {
+	port := 8080
+	log.Info(fmt.Sprintf("Server starting on port %d", port))
+	if err := r.Run(fmt.Sprintf(":%d", port)); err != nil {
 		log.Error(fmt.Sprintf("Failed to start server: %v", err))
 	}
 }

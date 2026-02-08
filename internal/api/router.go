@@ -1,6 +1,8 @@
 package api
 
 import (
+	"leaner/internal/services"
+
 	"github.com/gin-gonic/gin"
 
 	"leaner/internal/api/handlers"
@@ -10,22 +12,18 @@ import (
 
 // RegisterRoutes 注册所有API路由
 // services: 包含所有服务实例的结构体
-func RegisterRoutes(r *gin.Engine, services *Services) {
-	// 初始化日志配置
-	defaultConfig := logger.DefaultConfig()
-
-	// 初始化访问日志logger
-	accessLogger := logger.New(defaultConfig)
+func RegisterRoutes(r *gin.Engine, conversationService services.ConversationService, messageService services.MessageService) {
+	accessLogger := logger.Get(logger.AccessLogger)
 
 	// 初始化应用运行日志logger
-	appLogger := logger.New(defaultConfig)
+	appLogger := logger.Get(logger.DefaultLogger)
 
 	// 应用trace中间件
 	r.Use(middleware.Trace(accessLogger, appLogger))
 
 	// 创建处理器实例
-	conversationHandler := handlers.NewConversationHandler(services.ConversationService)
-	messageHandler := handlers.NewMessageHandler(services.MessageService)
+	conversationHandler := handlers.NewConversationHandler(conversationService)
+	messageHandler := handlers.NewMessageHandler(messageService)
 
 	// API分组
 	api := r.Group("/api/v1")

@@ -3,9 +3,7 @@ package services
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
-	"log"
 
 	"leaner/pkg/utils"
 
@@ -34,7 +32,7 @@ func NewEinoModelService() (ModelService, error) {
 		Model:       chatModel,
 	})
 	if err != nil {
-		log.Fatal(fmt.Errorf("failed to create chatmodel: %w", err))
+		return nil, err
 	}
 	runner := adk.NewRunner(context.Background(), adk.RunnerConfig{
 		EnableStreaming: true,

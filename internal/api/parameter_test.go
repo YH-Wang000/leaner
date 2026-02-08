@@ -49,11 +49,8 @@ func TestParameterValidation(t *testing.T) {
 	mockMessageService.On("SendMessage", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil)
 
-	// 创建Services结构体实例
-	services := api.NewServices(mockConversationService, mockMessageService)
-
 	// 注册路由（注入mock服务）
-	api.RegisterRoutes(r, services)
+	api.RegisterRoutes(r, mockConversationService, mockMessageService)
 
 	// 测试创建对话缺少title参数
 	t.Run("Create conversation without title", func(t *testing.T) {

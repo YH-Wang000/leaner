@@ -31,12 +31,22 @@ func setupTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("自动迁移message表结构失败: %v", err)
 	}
 
+	// 自动迁移分析游标表结构
+	if err := db.AutoMigrate(&models.AnalysisCursor{}); err != nil {
+		t.Fatalf("自动迁移analysis_cursors表结构失败: %v", err)
+	}
+
 	return db
 }
 
 // teardownTestDB 清理测试数据库
 func teardownTestDB(t *testing.T, db *gorm.DB) {
 	t.Helper()
+
+	// 清理分析游标表数据
+	if err := db.Exec("DELETE FROM analysis_cursors").Error; err != nil {
+		t.Logf("清理analysis_cursors表数据失败: %v", err)
+	}
 
 	// 先清理message表数据，再清理conversation表数据，因为有外键约束
 	if err := db.Exec("DELETE FROM messages").Error; err != nil {

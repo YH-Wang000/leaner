@@ -2,19 +2,22 @@ package rag
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"log"
 
+	"leaner/pkg/logger"
 	"leaner/pkg/prompt"
 	"leaner/pkg/utils"
 
 	"github.com/cloudwego/eino-ext/components/model/ollama"
 	emcp "github.com/cloudwego/eino-ext/components/tool/mcp"
 	"github.com/cloudwego/eino/adk"
+	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/client/transport"
+	"github.com/mark3labs/mcp-go/mcp"
 )
 
 // RetrieveOptions 检索选项
@@ -50,9 +53,22 @@ type RagService interface {
 func NewRagService() (RagService, error) {
 	ctx := context.Background()
 	cli := client.NewClient(transport.NewStdio("uvx", nil, "basic-memory", "mcp"))
-	baseTools, err := emcp.GetTools(ctx, &emcp.Config{
-		Cli: cli,
+	if err := cli.Start(ctx); err != nil {
+		return nil, err
+	}
+	_, err := cli.Initialize(ctx, mcp.InitializeRequest{
+		Params: mcp.InitializeParams{
+			ProtocolVersion: mcp.LATEST_PROTOCOL_VERSION,
+			ClientInfo: mcp.Implementation{
+				Name:    "mcp-client",
+				Version: "1.0.0",
+			},
+		},
 	})
+	if err != nil {
+		return nil, err
+	}
+	baseTools, err := buildTools(ctx, cli)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +93,7 @@ func NewRagService() (RagService, error) {
 		},
 	})
 	if err != nil {
-		log.Fatal(fmt.Errorf("failed to create chatmodel: %w", err))
+		return nil, err
 	}
 	runner := adk.NewRunner(context.Background(), adk.RunnerConfig{
 		Agent:           agent,
@@ -90,6 +106,17 @@ func NewRagService() (RagService, error) {
 	}, nil
 }
 
+func buildTools(ctx context.Context, cli *client.Client) ([]tool.BaseTool, error) {
+	baseTools, err := emcp.GetTools(ctx, &emcp.Config{
+		Cli: cli,
+	})
+	if err != nil {
+		return nil, err
+	}
+	baseTools = append(baseTools, NewJsonValidator())
+	return baseTools, nil
+}
+
 // defaultRagService 默认RAG服务实现
 type defaultRagService struct {
 	cli    *client.Client
@@ -98,6 +125,7 @@ type defaultRagService struct {
 
 // RetrieveKnowledge 检索相关知识
 func (s *defaultRagService) RetrieveKnowledge(ctx context.Context, query string, context []string, options RetrieveOptions) ([]string, error) {
+	log := logger.Get(logger.AnalyzerLogger)
 	// 构建检索提示词
 	var contextStr string
 	for i, ctxMsg := range context {
@@ -125,25 +153,37 @@ func (s *defaultRagService) RetrieveKnowledge(ctx context.Context, query string,
 			break
 		}
 		if event.Err != nil {
-			log.Printf("Error running agent for knowledge retrieval: %v\n", event.Err)
-			return []string{}, event.Err
+			return nil, event.Err
 		}
 
-		// 解析事件输出
-		// 这里需要根据实际的agent返回格式进行调整
-		log.Printf("Retrieved knowledge event: %+v\n", event)
-
-		// TODO: 实现结果解析逻辑
-		// 1. 解析agent返回的结果
-		// 2. 提取相关知识内容
-		// 3. 转换为字符串切片格式
+		// 解析事件输出，只关注模型最终响应
+		if event.Output != nil {
+			lastMessage, _, err := adk.GetMessage(event)
+			if err != nil {
+				return nil, err
+			}
+			knowledge = append(knowledge, lastMessage.Content)
+		}
 	}
 
+	// 检查是否检索到知识
+	if len(knowledge) == 0 {
+		log.Info("未检索到相关知识")
+		return []string{}, nil
+	}
+
+	log.Info("知识检索成功", "count", len(knowledge))
 	return knowledge, nil
+}
+
+type UpdateKnowledgeResponse struct {
+	State      string `json:"state"`
+	FailReason string `json:"fail_reason"`
 }
 
 // UpdateKnowledge 更新知识
 func (s *defaultRagService) UpdateKnowledge(ctx context.Context, content string) error {
+	log := logger.Get(logger.AnalyzerLogger)
 	// 构建更新提示词
 	prompt := fmt.Sprintf(prompt.UpdatePrompt, content)
 
@@ -165,19 +205,26 @@ func (s *defaultRagService) UpdateKnowledge(ctx context.Context, content string)
 			break
 		}
 		if event.Err != nil {
-			log.Printf("Error running agent for knowledge update: %v\n", event.Err)
 			return event.Err
 		}
 
-		// 解析事件输出
-		// 这里需要根据实际的agent返回格式进行调整
-		log.Printf("Knowledge update event: %+v\n", event)
-
-		// TODO: 实现结果解析逻辑
-		// 1. 解析agent返回的结果
-		// 2. 检查更新是否成功
-		// 3. 处理可能的错误
+		// 解析事件输出，只关注模型最终响应
+		if event.Output != nil {
+			lastMessage, _, err := adk.GetMessage(event)
+			if err != nil {
+				return err
+			}
+			var resp UpdateKnowledgeResponse
+			if err := json.Unmarshal([]byte(lastMessage.Content), &resp); err != nil {
+				return fmt.Errorf("update knowledge failed, %s", err.Error())
+			}
+			if resp.State != "SUCCESS" {
+				return fmt.Errorf("update knowledge failed, %s", resp.FailReason)
+			}
+		}
 	}
 
+	// 所有事件处理完成，没有错误，说明更新成功
+	log.Info("知识更新成功")
 	return nil
 }

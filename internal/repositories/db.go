@@ -1,20 +1,17 @@
 package repositories
 
 import (
+	"embed"
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
+	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
-
-// DBInstance 数据库实例
-var DBInstance *gorm.DB
 
 // InitDatabase 初始化数据库连接和迁移
 func InitDatabase(dbURL string) (*gorm.DB, error) {
@@ -29,9 +26,6 @@ func InitDatabase(dbURL string) (*gorm.DB, error) {
 		return nil, fmt.Errorf("failed to run migrations: %w", err)
 	}
 
-	// 保存数据库实例
-	DBInstance = db
-
 	return db, nil
 }
 
@@ -43,42 +37,20 @@ func InitDatabaseWithoutMigration(dbURL string) (*gorm.DB, error) {
 		return nil, fmt.Errorf("failed to initialize database: %w", err)
 	}
 
-	// 保存数据库实例
-	DBInstance = db
-
 	return db, nil
 }
 
-// InitDatabaseWithTestMigrations 初始化数据库连接并运行测试特定的迁移
-func InitDatabaseWithTestMigrations(dbURL string) (*gorm.DB, error) {
-	// 初始化GORM连接
-	db, err := initGORM(dbURL)
-	if err != nil {
-		return nil, fmt.Errorf("failed to initialize database: %w", err)
-	}
-
-	// 保存数据库实例
-	DBInstance = db
-
-	return db, nil
-}
+//go:embed gorm/migrations/*
+var migrateScripts embed.FS
 
 // runMigrations 运行数据库迁移
 func runMigrations(dbURL string) error {
-	// 获取当前工作目录
-	cwd, err := os.Getwd()
+	sourceDriver, err := iofs.New(migrateScripts, "gorm/migrations")
 	if err != nil {
-		return fmt.Errorf("failed to get current working directory: %w", err)
+		return err
 	}
 
-	// 构建项目根目录路径（向上两级从 internal/repositories）
-	projectRoot := filepath.Dir(filepath.Dir(cwd))
-
-	// 构建迁移文件路径
-	migrationsPath := fmt.Sprintf("file://%s", filepath.ToSlash(filepath.Join(projectRoot, "migrations")))
-
-	// 创建迁移实例
-	m, err := migrate.New(migrationsPath, dbURL)
+	m, err := migrate.NewWithSourceInstance("embed", sourceDriver, dbURL)
 	if err != nil {
 		return fmt.Errorf("failed to create migrate instance: %w", err)
 	}

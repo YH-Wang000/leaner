@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"sync"
 )
 
 // Logger 是日志接口
@@ -21,8 +22,57 @@ type logger struct {
 	log *slog.Logger
 }
 
-// New 创建一个新的Logger实例
-func New(config Config) Logger {
+// 定义logger名称常量
+const (
+	DefaultLogger = "default"
+	AnalyzerLogger = "analyzer"
+	AccessLogger = "access"
+)
+
+// 全局logger存储
+var (
+	loggers     = make(map[string]Logger)
+	loggersMu sync.RWMutex
+)
+
+// Init 初始化logger系统
+func Init() {
+	// 初始化默认logger
+	setLogger(DefaultLogger, newLogger(defaultConfig()))
+
+	// 初始化analyzer logger
+	analyzerConfig := defaultConfig()
+	analyzerConfig.Output = OutputFile
+	analyzerConfig.FileConfig.FilePath = "logs/analyzer.log"
+	analyzerLog := newLogger(analyzerConfig)
+	setLogger(AnalyzerLogger, analyzerLog)
+}
+
+func setLogger(name string, logger Logger) {
+	loggersMu.Lock()
+	defer loggersMu.Unlock()
+	loggers[name] = logger
+}
+
+// Get 获取指定名称的logger，如果不存在则返回默认logger
+func Get(name string) Logger {
+	loggersMu.RLock()
+	defer loggersMu.RUnlock()
+	if v, ok := loggers[name]; ok {
+		return v
+	}
+	// 如果指定名称的logger不存在，返回默认logger
+	if defaultLogger, ok := loggers[DefaultLogger]; ok {
+		return defaultLogger
+	}
+	// 如果默认logger也不存在，创建一个新的
+	defaultLogger := newLogger(defaultConfig())
+	loggers[DefaultLogger] = defaultLogger
+	return defaultLogger
+}
+
+// newLogger 创建一个新的Logger实例
+func newLogger(config Config) Logger {
 	var handler slog.Handler
 
 	switch config.Output {
@@ -83,7 +133,7 @@ func FromContext(ctx context.Context) Logger {
 	if log, ok := ctx.Value(loggerKey).(*logger); ok {
 		return log
 	}
-	return New(DefaultConfig())
+	return newLogger(defaultConfig())
 }
 
 // ToContext 将Logger存入上下文

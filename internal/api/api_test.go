@@ -52,11 +52,8 @@ func TestRoutes(t *testing.T) {
 	mockMessageService.On("SendMessage", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil)
 
-	// 创建Services结构体实例
-	services := api.NewServices(mockConversationService, mockMessageService)
-
 	// 注册路由（注入mock服务）
-	api.RegisterRoutes(r, services)
+	api.RegisterRoutes(r, mockConversationService, mockMessageService)
 
 	// 测试用例
 	testCases := []struct {

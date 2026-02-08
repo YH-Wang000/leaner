@@ -9,7 +9,7 @@ import (
 // TestLogger 测试日志库的基本功能
 func TestLogger(t *testing.T) {
 	// 创建控制台日志
-	consoleLogger := New(Config{
+	consoleLogger := newLogger(Config{
 		Output: OutputConsole,
 		Level:  slog.LevelDebug,
 	})
@@ -25,7 +25,7 @@ func TestLogger(t *testing.T) {
 	traceLogger.Info("带traceID的信息")
 
 	// 创建文件日志
-	fileLogger := New(Config{
+	fileLogger := newLogger(Config{
 		Output: OutputFile,
 		Level:  slog.LevelInfo,
 		FileConfig: FileConfig{
@@ -52,7 +52,7 @@ func TestLogger(t *testing.T) {
 // TestLoggerWithContext 测试通过上下文传递日志
 func TestLoggerWithContext(t *testing.T) {
 	// 创建基础日志
-	baseLogger := New(Config{
+	baseLogger := newLogger(Config{
 		Output: OutputConsole,
 		Level:  slog.LevelInfo,
 	})
