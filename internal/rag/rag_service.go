@@ -80,7 +80,6 @@ func NewRagService() (RagService, error) {
 		log.Fatal(fmt.Errorf("failed to create chatmodel: %w", err))
 	}
 	runner := adk.NewRunner(context.Background(), adk.RunnerConfig{
-		EnableStreaming: true,
 		Agent:           agent,
 		CheckPointStore: utils.NewInMemoryStore(),
 	})
@@ -105,23 +104,7 @@ func (s *defaultRagService) RetrieveKnowledge(ctx context.Context, query string,
 		contextStr += fmt.Sprintf("%d. %s\n", i+1, ctxMsg)
 	}
 
-	prompt := fmt.Sprintf(`你是一个知识检索助手，需要帮助用户检索与以下查询相关的知识。
-
-查询内容：
-%s
-
-对话上下文：
-%s
-
-请使用可用的知识检索工具，检索与上述内容相关的知识。
-
-检索参数：
-- 返回结果数量：%d
-- 相关性阈值：%.2f
-- 优先返回最新知识：%t
-
-请返回最相关的知识内容，确保结果准确、全面。
-`, query, contextStr, options.TopK, options.Threshold, options.Freshness)
+	prompt := fmt.Sprintf(prompt.RetrievePrompt, query, contextStr, options.TopK, options.Threshold, options.Freshness)
 
 	// 构建消息列表
 	msgList := []*schema.Message{
@@ -162,15 +145,7 @@ func (s *defaultRagService) RetrieveKnowledge(ctx context.Context, query string,
 // UpdateKnowledge 更新知识
 func (s *defaultRagService) UpdateKnowledge(ctx context.Context, content string) error {
 	// 构建更新提示词
-	prompt := fmt.Sprintf(`你是一个知识更新助手，需要将以下内容添加到知识库中。
-
-要更新的内容：
-%s
-
-请使用可用的知识更新工具，将上述内容添加到知识库中。
-
-请确保内容被正确处理和存储，返回更新结果。
-`, content)
+	prompt := fmt.Sprintf(prompt.UpdatePrompt, content)
 
 	// 构建消息列表
 	msgList := []*schema.Message{
