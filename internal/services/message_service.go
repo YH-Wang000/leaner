@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"leaner/internal/models"
+	"leaner/internal/rag"
 	"leaner/internal/repositories"
 )
 
@@ -39,11 +40,11 @@ type messageService struct {
 	repo         repositories.MessageRepository
 	convRepo     repositories.ConversationRepository
 	modelService ModelService
-	ragService   RagService
+	ragService   rag.RagService
 }
 
 // NewMessageService 创建消息服务实例
-func NewMessageService(repo repositories.MessageRepository, convRepo repositories.ConversationRepository, modelService ModelService, ragService RagService) MessageService {
+func NewMessageService(repo repositories.MessageRepository, convRepo repositories.ConversationRepository, modelService ModelService, ragService rag.RagService) MessageService {
 	return &messageService{repo: repo, convRepo: convRepo, modelService: modelService, ragService: ragService}
 }
 
@@ -159,7 +160,7 @@ func (s *messageService) retrieveKnowledge(ctx context.Context, content string, 
 		return []string{}
 	}
 
-	options := RetrieveOptions{
+	options := rag.RetrieveOptions{
 		TopK:      3,
 		Threshold: 0.7,
 		Freshness: true,

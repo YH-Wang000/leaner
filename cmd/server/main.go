@@ -10,6 +10,7 @@ import (
 
 	"leaner/internal/analyzer"
 	"leaner/internal/api"
+	"leaner/internal/rag"
 	"leaner/internal/repositories"
 	gormRepo "leaner/internal/repositories/gorm"
 	"leaner/internal/services"
@@ -45,7 +46,7 @@ func main() {
 		return
 	}
 	// 创建RAG服务实例
-	ragService := services.NewRagService()
+	ragService := rag.NewRagService()
 	messageService := services.NewMessageService(messageRepo, conversationRepo, einoModelService, ragService)
 
 	// 4. 创建并启动分析器

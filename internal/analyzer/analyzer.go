@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"leaner/internal/models"
+	"leaner/internal/rag"
 	"leaner/internal/repositories"
-	"leaner/internal/services"
 )
 
 // Analyzer 消息分析器
@@ -16,12 +16,12 @@ type Analyzer struct {
 	msgRepo      repositories.MessageRepository
 	convRepo     repositories.ConversationRepository
 	cursorStore  CursorStore          // 分析游标存储
-	ragService   services.RagService  // RAG服务
+	ragService   rag.RagService       // RAG服务
 	lastAnalyzed map[string]time.Time // 内存中的分析游标缓存
 }
 
 // NewAnalyzer 创建消息分析器实例
-func NewAnalyzer(msgRepo repositories.MessageRepository, convRepo repositories.ConversationRepository, cursorStore CursorStore, ragService services.RagService) *Analyzer {
+func NewAnalyzer(msgRepo repositories.MessageRepository, convRepo repositories.ConversationRepository, cursorStore CursorStore, ragService rag.RagService) *Analyzer {
 	return &Analyzer{
 		msgRepo:      msgRepo,
 		convRepo:     convRepo,

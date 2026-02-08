@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"leaner/internal/models"
+	"leaner/internal/rag"
 	"leaner/internal/repositories"
 	"leaner/internal/services"
 )
@@ -35,7 +36,7 @@ type MockRagService struct {
 }
 
 // RetrieveKnowledge 模拟检索知识
-func (m *MockRagService) RetrieveKnowledge(ctx context.Context, query string, context []string, options services.RetrieveOptions) ([]string, error) {
+func (m *MockRagService) RetrieveKnowledge(ctx context.Context, query string, context []string, options rag.RetrieveOptions) ([]string, error) {
 	args := m.Called(ctx, query, context, options)
 	return args.Get(0).([]string), args.Error(1)
 }
@@ -179,10 +180,10 @@ func TestMessageService_GetMessages(t *testing.T) {
 
 			// 创建模拟模型服务
 			mockModelService := &MockModelService{}
-			
+
 			// 创建模拟RAG服务
 			mockRagService := &MockRagService{}
-			
+
 			// 创建服务实例
 			service := services.NewMessageService(mockMsgRepo, mockConvRepo, mockModelService, mockRagService)
 
@@ -294,13 +295,13 @@ func TestMessageService_SendMessage(t *testing.T) {
 			// 设置模型服务mock行为
 			mockModelService.On("GenerateResponse", mock.Anything, mock.Anything, mock.Anything).
 				Return(nil)
-			
+
 			// 创建模拟RAG服务
 			mockRagService := &MockRagService{}
 			// 设置RAG服务mock行为
 			mockRagService.On("RetrieveKnowledge", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 				Return([]string{}, nil)
-			
+
 			// 创建服务实例
 			service := services.NewMessageService(mockMsgRepo, mockConvRepo, mockModelService, mockRagService)
 
