@@ -26,6 +26,11 @@ type AppServices struct {
 	ragService          rag.RagService
 }
 
+// ToApiServices 转换为API服务结构体
+func (a *AppServices) ToApiServices() *api.Services {
+	return api.NewServices(a.conversationService, a.messageService)
+}
+
 // initDatabase 初始化数据库
 func initDatabase(dbURL string, log logger.Logger) (*gorm.DB, error) {
 	db, err := repositories.InitDatabase(dbURL)
@@ -82,7 +87,7 @@ func setupServer(services *AppServices) *gin.Engine {
 	r.Use(cors.Default())
 
 	// 创建Services结构体实例
-	apiServices := api.NewServices(services.conversationService, services.messageService)
+	apiServices := services.ToApiServices()
 
 	// 注册路由
 	api.RegisterRoutes(r, apiServices)
